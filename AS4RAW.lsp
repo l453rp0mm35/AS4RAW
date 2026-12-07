@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; AS4RAW.lsp 1.0.0 - survey data -> ArchSurv point list, for AS4CAD
+;;; AS4RAW.lsp 1.1.0 - survey data -> ArchSurv point list, for AS4CAD
 ;;; MIT licence - https://github.com/l453rp0mm35/AS4RAW
 ;;;
 ;;; What AS4RAW does in AS4CAD
@@ -8,7 +8,13 @@
 ;;;   the total station writes. It restores the leading zeros GSI drops
 ;;;   (37A03005 -> 0037A03005), finds out where Leica code lines belong,
 ;;;   computes points from angles and distances where a file has none, and
-;;;   lists every line it cannot use instead of stopping.
+;;;   lists every line it cannot use instead of stopping. Long IDs (feature
+;;;   4-6 digits, sequence number 3-6 digits, e.g. 12345A71078453) are kept
+;;;   as they are.
+;;;
+;;;   Works with every AS4CAD version. With AS4CAD 1.3.8 or later, Import names
+;;;   the survey file as originfile and applies a NAME_void.csv next to it;
+;;;   long IDs need AS4CAD 1.3.8 or later on import.
 ;;;
 ;;; Command AS4RAW
 ;;;   1. Pick the file: Leica GSI8/GSI16 (.gsi), Leica IDX (.idx), Sokkia
@@ -16,7 +22,7 @@
 ;;;      (.csv .txt .asc). The format is recognised from the content.
 ;;;   2. Leica GSI only: where code lines belong - Detect finds out.
 ;;;      Text without header row only: column order PENZD or PNEZD.
-;;;   3. Only ArchSurv IDs: Yes keeps stations and IDs of the form 0000A00000.
+;;;   3. Only ArchSurv IDs: Yes keeps stations and ArchSurv IDs only.
 ;;;   4. Output:
 ;;;        Import - straight into the drawing with AS4IMPORT (no file kept)
 ;;;        Save   - save the point list as CSV where you choose (with the
@@ -32,7 +38,7 @@
 ;;; BricsCAD. Prompts contain no angle brackets except real defaults.
 ;;; ============================================================================
 
-(setq *AS4R:VERSION* "1.0.0")
+(setq *AS4R:VERSION* "1.1.0")
 (if (not *AS4R:CODEMODE*) (setq *AS4R:CODEMODE* "Detect"))
 (if (not *AS4R:ORDER*) (setq *AS4R:ORDER* "PENZD"))
 ;; *AS4R:NOPAD* T = keep IDs as in the file, *AS4R:NOSTATIONS* T = no station
@@ -187,26 +193,41 @@
 
 (defun AS4R:num0 (s / v) (if (setq v (AS4R:num s)) v 0.0))
 
-;; '37A03005' -> '0037A03005' for IDs of the ArchSurv shape (0-3 digits,
-;; 1 letter, 5 digits); everything else unchanged
-(defun AS4R:restore-id (pid / n)
-  (setq n (strlen pid))
-  (if (and (>= n 6) (< n 10)
-           (AS4R:all-digits (substr pid (- n 4) 5))
-           (AS4R:letter-p (substr pid (- n 5) 1))
-           (or (= n 6) (AS4R:all-digits (substr pid 1 (- n 6)))))
-    (progn (while (< (strlen pid) 10) (setq pid (strcat "0" pid))) pid)
+;; number of digits before the first non-digit (= the container letter in
+;; an ArchSurv ID)
+(defun AS4R:lead-digits (pid / p)
+  (setq p 1)
+  (while (and (<= p (strlen pid)) (AS4R:digit-p (substr pid p 1))) (setq p (1+ p)))
+  (1- p)
+)
+
+;; true for the ArchSurv shape with a feature of fmin..6 digits: digits,
+;; 1 letter, then 5 to 8 digits (2-digit shape type + 3- to 6-digit
+;; sequence number)
+(defun AS4R:as4-shape-p (pid fmin / n f rest)
+  (setq n (strlen pid) f (AS4R:lead-digits pid))
+  (and (>= f fmin) (<= f 6) (< f n)
+       (AS4R:letter-p (substr pid (1+ f) 1))
+       (setq rest (substr pid (+ f 2)))
+       (>= (strlen rest) 5) (<= (strlen rest) 8)
+       (AS4R:all-digits rest))
+)
+
+;; '37A03005' -> '0037A03005': the feature of an ID of the ArchSurv shape
+;; is padded to 4 digits; everything else (and every longer ID) unchanged
+(defun AS4R:restore-id (pid)
+  (if (and (AS4R:as4-shape-p pid 0) (< (AS4R:lead-digits pid) 4))
+    (progn (while (< (AS4R:lead-digits pid) 4) (setq pid (strcat "0" pid))) pid)
     pid
   )
 )
 
-;; a complete ArchSurv ID: 4 digits, 1 letter, 5 digits
-(defun AS4R:as4-full-p (pid)
-  (and (= (strlen pid) 10)
-       (AS4R:all-digits (substr pid 1 4))
-       (AS4R:letter-p (substr pid 5 1))
-       (AS4R:all-digits (substr pid 6 5)))
-)
+;; a complete ArchSurv ID: 4-6 digits, 1 letter, 2-digit shape type,
+;; 3- to 6-digit sequence number (0037A03005, 12345A71078453)
+(defun AS4R:as4-full-p (pid) (AS4R:as4-shape-p pid 4))
+
+;; the feature part of an ArchSurv ID (the digits before the letter)
+(defun AS4R:feature (pid) (substr pid 1 (AS4R:lead-digits pid)))
 
 ;; -----------------------------------------------------------------------
 ;; angles
@@ -343,7 +364,7 @@
 
 ;; Detect: code lines (41) are tried as belonging to the next measurement
 ;; (Before), the previous one (After) or all following ones (Sticky). The
-;; mode under which the ArchSurv features (first 4 digits) get the fewest
+;; mode under which the ArchSurv features (digits before the letter) get the fewest
 ;; different codes wins; ties go to Before, then After.
 (defun AS4R:code-events (lines / words ev pid)
   (setq ev '())
@@ -389,9 +410,9 @@
     (setq pid (car p))
     (if (AS4R:as4-full-p pid)
       (progn
-        (setq k (strcat (substr pid 1 4) "|" (nth 1 p)))
+        (setq k (strcat (AS4R:feature pid) "|" (nth 1 p)))
         (if (not (member k keys)) (setq keys (cons k keys)))
-        (if (not (member (substr pid 1 4) feats)) (setq feats (cons (substr pid 1 4) feats)))
+        (if (not (member (AS4R:feature pid) feats)) (setq feats (cons (AS4R:feature pid) feats)))
       )
     )
   )
@@ -459,7 +480,7 @@
 
 ;; Lines without coordinates in a file that has 81-83 elsewhere are setup
 ;; measurements whose Hz is not oriented yet - they are not computed.
-(defun AS4R:read-gsi (lines mode / blocks no words data11 rawpid pid trunc own code
+(defun AS4R:read-gsi (lines mode / line blocks no words data11 rawpid pid trunc own code
                        isstation tmp ste stn sth hi hr x y z src hz v sd hd dz
                        pending sticky polarok)
   (AS4R:reset "Leica GSI")
@@ -636,7 +657,7 @@
 )
 
 ;; rows (... line at position 5 ...) sorted by line number (insertion sort)
-(defun AS4R:sort-by-line (rows / out done r2 head)
+(defun AS4R:sort-by-line (rows / out done head)
   (setq out '())
   (foreach r rows
     (setq head '() done nil)
@@ -1108,7 +1129,7 @@
         (setq *AS4R:NSKIP* (1+ *AS4R:NSKIP*)))
       ((and st *AS4R:NOSTATIONS*) (setq why ""))
       ((and *AS4R:AS4ONLY* (not st) (not (AS4R:as4-full-p (AS4R:clean pid))))
-        (setq why (strcat pid " is not an ArchSurv point ID (0000A00000), left out") nfilt (1+ nfilt)))
+        (setq why (strcat pid " is not an ArchSurv point ID (such as 0000A00000), left out") nfilt (1+ nfilt)))
       (t (setq keep (cons (list pid (nth 1 r) (nth 2 r) (nth 3 r)
                                 (if (AS4R:dashes-p (nth 4 r)) "" (nth 4 r)) (nth 5 r) (nth 6 r))
                           keep)))
@@ -1217,6 +1238,7 @@
 )
 
 ;; convert path -> csvfile (with header row, as the desktop program); mode =
+;; (not called by the command - the entry point of the LISP == Python test)
 ;; code-line mode for GSI. Returns the number of rows written (0 = none).
 (defun AS4R:convert (path csvfile mode / n)
   (setq *AS4R:CODEMODE* mode n 0)
@@ -1233,6 +1255,7 @@
 ;; command AS4RAW
 ;; -----------------------------------------------------------------------
 (defun c:AS4RAW ( / src fmt kw out dst tmp n)
+  (setq *AS4:ORIGINNAME* nil)
   (setq src (getfiled "AS4RAW - survey data file" "" "gsi;idx;sdr;raw;rw5;csv;txt;asc" 4))
   (if (not src)
     (princ "\nCancelled.")
@@ -1279,8 +1302,14 @@
           )
           (if (member out (list "Import" "Both"))
             (progn   ;; import from a file without header row: no skipped line
+              ;; originfile (and the place of a NAME_void.csv) is the survey
+              ;; file itself, not the temporary list
               (setq tmp (strcat (getvar "TEMPPREFIX") "AS4RAW_import.csv"))
-              (if (AS4R:write tmp nil) (AS4:run-import tmp))
+              (if (AS4R:write tmp nil)
+                (progn
+                  (setq *AS4:ORIGINNAME* src)
+                  (AS4:run-import tmp)
+                  (setq *AS4:ORIGINNAME* nil)))
             )
           )
           (if (not out) (princ "\nNothing saved."))

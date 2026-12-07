@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.0 – 2026-12-05
+
+**Long ArchSurv IDs**
+- Point IDs with a feature number of 4 to 6 digits and a sequence number of 3 to 6 digits are kept as they are, e.g. `10462A02001` (feature 10,462) or `0009E71078453` (find no. 78,453). Before, only 10-character IDs counted as ArchSurv IDs.
+- *Restore ArchSurv IDs* fills up only a feature number shorter than 4 digits (`37A03005` → `0037A03005`); longer IDs are never changed.
+- *Only ArchSurv IDs* keeps long IDs and leaves out IDs that are too short or too long (`0010A0201`, `1234567A02001`).
+- The detection of the Leica code-line position groups points by the digits before the letter, so it works with long feature numbers too.
+
+**AS4CAD**
+- With AS4CAD 1.3.8 or later, *Import* records the raw file as `originfile` (before: the temporary point list) and applies a `<name>_void.csv` next to the raw file. Older AS4CAD versions work as before.
+- Long IDs need AS4CAD 1.3.8 or later on import; older versions skip them as invalid.
+
+**Fixed**
+- `AS4RAW.lsp`: a variable of the GSI reader was not declared local, and one was declared but never used (no visible effect).
+
+**Texts**
+- The manual of the desktop program and the help of the QGIS tool explain long IDs.
+
+**Checked with**
+- All files in `examples/`: identical output to 1.0.0, and LISP identical to Python.
+- A Leica TS06 GSI16 day file (1929 points) extended by 18 measurements with long IDs: LISP identical to Python, with and without *Only ArchSurv IDs*.
+
 ## 1.0.0 – 2026-12-02
 
 First release.

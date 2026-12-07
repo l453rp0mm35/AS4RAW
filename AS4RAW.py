@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AS4RAW 1.0.0 - survey data to ArchSurv point lists (MIT licence)
+AS4RAW 1.1.0 - survey data to ArchSurv point lists (MIT licence)
 https://github.com/l453rp0mm35/AS4RAW
 
 Reads the files total stations and GNSS receivers write (Leica GSI/IDX,
@@ -24,7 +24,7 @@ import math
 import os
 import re
 
-AS4RAW_VERSION = "1.0.0"
+AS4RAW_VERSION = "1.1.0"
 
 # GSI unit digit (position 6 of a word) -> divisor for lengths
 #   0 = m (last digit 1 mm), 1 = ft (1/1000 ft), 6 = m (1/10 mm),
@@ -35,8 +35,9 @@ FEET_UNITS = ("1", "7")
 CODE_BLOCK_MODES = ("before", "after", "sticky", "none")
 
 # an ArchSurv ID after the GSI zero padding was stripped:
-# up to 4 digits (feature), 1 letter (container/property), 5 digits
-AS4_STRIPPED = re.compile(r"^(\d{0,4})([A-Za-z])(\d{5})$")
+# up to 6 digits (feature), 1 letter (container/property), 5 to 8 digits
+# (2-digit shape type + 3- to 6-digit sequence number)
+AS4_STRIPPED = re.compile(r"^(\d{0,6})([A-Za-z])(\d{5,8})$")
 
 
 class GsiWord(object):
@@ -121,9 +122,11 @@ def parse_line(line):
 
 
 def restore_as4_id(pid):
-    """'37A03005' -> '0037A03005' if it has the ArchSurv shape, else unchanged."""
+    """'37A03005' -> '0037A03005' if it has the ArchSurv shape, else unchanged.
+    Only a feature number shorter than 4 digits is padded; longer IDs
+    (feature 4-6 digits, sequence number 3-6 digits) stay as they are."""
     m = AS4_STRIPPED.match(pid)
-    if m and len(pid) < 10:
+    if m and len(m.group(1)) < 4:
         return m.group(1).rjust(4, "0") + m.group(2) + m.group(3)
     return pid
 
@@ -401,7 +404,9 @@ def _simulate_codes(events, mode):
     return out
 
 
-AS4_FULL = re.compile(r"^(\d{4})[A-Za-z]\d{5}$")
+# a complete ArchSurv ID: 4-6 digits, 1 letter, 2-digit shape type,
+# 3- to 6-digit sequence number (0037A03005, 12345A71078453)
+AS4_FULL = re.compile(r"^(\d{4,6})[A-Za-z]\d{5,8}$")
 
 
 def detect_code_mode(lines, as4_pad=True):
@@ -409,7 +414,7 @@ def detect_code_mode(lines, as4_pad=True):
     Where do the codes sit? Returns (mode, explanation).
     Code lines (41) are tried as belonging to the next measurement (before),
     the previous one (after) or all following ones (sticky). The mode under
-    which each ArchSurv feature (first 4 digits) gets the fewest different
+    which each ArchSurv feature (the digits before the letter) gets the fewest different
     codes wins; ties go to 'before'.
     """
     events = []
@@ -1059,7 +1064,7 @@ def _finish(conv, as4_pad=True, stations=True, as4_only=False):
         elif is_station and not stations:
             pass
         elif as4_only and not is_station and not AS4_FULL.match(_clean(r.pid)):
-            why = "%s is not an ArchSurv point ID (0000A00000), left out" % r.pid
+            why = "%s is not an ArchSurv point ID (such as 0000A00000), left out" % r.pid
             filtered += 1
         else:
             keep.append(r)
@@ -1169,12 +1174,15 @@ def desktop_manual():
                "(sticky). auto tries all three and takes the one under which the ArchSurv "
                "features get the fewest mixed codes; the log says which."),
          ("p", "Restore ArchSurv IDs: GSI drops leading zeros (0037A03005 arrives as "
-               "37A03005); this puts them back for IDs of the ArchSurv form."),
+               "37A03005); this puts them back for IDs of the ArchSurv form. Long IDs "
+               "(feature 4-6 digits, sequence number 3-6 digits, e.g. 10462A02001 or "
+               "0009E71078453) are kept as they are."),
          ("p", "Station rows: writes the instrument stations as extra rows "
                "(code 'station' or the station's own code)."),
-         ("p", "Only ArchSurv IDs: keeps station rows and point IDs of the form 0000A00000 "
-               "(4 digits, 1 letter, 5 digits). Everything else - tie points like PP33, typing "
-               "errors like F185A71001 - is listed in the log and left out."),
+         ("p", "Only ArchSurv IDs: keeps station rows and ArchSurv point IDs such as "
+               "0000A00000 (4-6 digits, 1 letter, 2-digit shape type, 3-6 digit sequence "
+               "number). Everything else - tie points like PP33, typing errors like "
+               "F185A71001 - is listed in the log and left out."),
          ("h2", "Stations and local coordinates"),
          ("p", "Points measured as angles and distances are computed from the station in the "
                "file. If a file has no station coordinates, the station is set to 0/0/0 (as the "

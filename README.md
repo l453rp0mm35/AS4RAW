@@ -14,7 +14,9 @@ point_ID,x,y,z,code
 `x` = east, `y` = north, `z` = height, in the projected system the instrument works in (for example MGI / Austria GK East, EPSG:31256).
 
 > [!IMPORTANT]
-> **Leica instruments: always export GSI16, never GSI8.** GSI8 has room for only 8 characters per value, so the 10-character ArchSurv ID `0037A03005` is cut to `37A03005` or `0037A030` – the running number is lost and cannot be recovered. AS4RAW warns about every ID that may have been cut.
+> **Leica instruments: always export GSI16, never GSI8.** GSI8 has room for only 8 characters per value, so the 10-character ArchSurv ID `0037A03005` is cut to `37A03005` or `0037A030` – the running number is lost and cannot be recovered. AS4RAW warns about every ID that may have been cut. GSI16 holds 16 characters, enough for every ArchSurv ID including the long ones (up to 15 characters).
+
+**Long IDs (new in 1.1):** AS4RAW keeps ArchSurv IDs with longer feature and sequence numbers as they are – feature 4 to 6 digits, sequence number 3 to 6 digits, e.g. `10462A02001` (feature 10,462) or `0009E71078453` (find no. 78,453). That allows up to 999,999 features and up to 999,999 points, finds or samples per feature and letter. AS4CAD 1.3.8 reads them.
 
 ---
 
@@ -101,16 +103,16 @@ The result is an editable point layer `point_ID, x, y, z, code`:
 
 ## CAD command – extension of AS4CAD
 
-`AS4RAW.lsp` brings AS4RAW into [AS4CAD](https://github.com/l453rp0mm35/ArchSurv4CAD): the raw file goes straight into the drawing through AS4IMPORT, without a separate conversion step.
+AS4RAW in CAD brings the raw file straight into the drawing through AS4IMPORT, without a separate conversion step.
 
-**Install:** `APPLOAD` → `AS4RAW.lsp` (together with `AS4CAD.lsp`), then type `AS4RAW`.
+**Install:** `APPLOAD` → `AS4RAW.lsp` (together with `AS4CAD.lsp`), then type `AS4RAW`. For long IDs use it with **AS4CAD 1.3.8 or later** – older AS4CAD versions skip them on import.
 
 ![Command AS4RAW](docs/images/cad_command.png)
 
 1. Pick the survey file.
 2. Leica GSI: where code lines belong (`Detect` finds out). Text without header: column order.
 3. Only ArchSurv IDs: `Yes` / `No`.
-4. Output: **Import** (straight into the drawing with AS4IMPORT), **Save** (CSV wherever you choose) or **Both**.
+4. Output: **Import** (straight into the drawing with AS4IMPORT), **Save** (CSV wherever you choose) or **Both**. With AS4CAD 1.3.8 or later, the imported objects name the raw file as their `originfile`, and a `<name>_void.csv` next to the raw file (lines to leave out) is applied.
 
 Without AS4CAD loaded, AS4RAW saves the CSV.
 
@@ -132,9 +134,9 @@ Lines that cannot be used are listed with their line number and left out – the
 
 | Option | What it does |
 |---|---|
-| Restore ArchSurv IDs | GSI drops leading zeros (`37A03005`); AS4RAW restores the 10-character ID `0037A03005`. |
+| Restore ArchSurv IDs | GSI drops leading zeros (`37A03005`); AS4RAW restores the 10-character ID `0037A03005`. Only a feature number shorter than 4 digits is filled up; long IDs stay as they are. |
 | Code lines (GSI) | A Leica code line (word 41) can belong to the next measurement, the previous one or all following ones. *auto* tries all three and takes the one that gives the ArchSurv features consistent codes. |
-| Only ArchSurv IDs | Keeps stations and IDs of the form `0000A00000`; tie points (`PP33`) and typing errors (`F185A71001`) are listed and left out. |
+| Only ArchSurv IDs | Keeps stations and ArchSurv IDs – 4–6 digits, a letter, the 2-digit shape type and a 3–6-digit sequence number (`0000A00000` … `000000A00000000`); tie points (`PP33`) and typing errors (`F185A71001`, `0010A0201`) are listed and left out. |
 | Station rows | Writes the instrument stations as extra rows. |
 | Column order | Text files without header: point–east–north (PENZD) or point–north–east (PNEZD). |
 

@@ -29,7 +29,7 @@ import math
 import os
 import re
 
-AS4RAW_VERSION = "1.0.0"
+AS4RAW_VERSION = "1.1.0"
 
 # GSI unit digit (position 6 of a word) -> divisor for lengths
 #   0 = m (last digit 1 mm), 1 = ft (1/1000 ft), 6 = m (1/10 mm),
@@ -40,8 +40,9 @@ FEET_UNITS = ("1", "7")
 CODE_BLOCK_MODES = ("before", "after", "sticky", "none")
 
 # an ArchSurv ID after the GSI zero padding was stripped:
-# up to 4 digits (feature), 1 letter (container/property), 5 digits
-AS4_STRIPPED = re.compile(r"^(\d{0,4})([A-Za-z])(\d{5})$")
+# up to 6 digits (feature), 1 letter (container/property), 5 to 8 digits
+# (2-digit shape type + 3- to 6-digit sequence number)
+AS4_STRIPPED = re.compile(r"^(\d{0,6})([A-Za-z])(\d{5,8})$")
 
 
 class GsiWord(object):
@@ -126,9 +127,11 @@ def parse_line(line):
 
 
 def restore_as4_id(pid):
-    """'37A03005' -> '0037A03005' if it has the ArchSurv shape, else unchanged."""
+    """'37A03005' -> '0037A03005' if it has the ArchSurv shape, else unchanged.
+    Only a feature number shorter than 4 digits is padded; longer IDs
+    (feature 4-6 digits, sequence number 3-6 digits) stay as they are."""
     m = AS4_STRIPPED.match(pid)
-    if m and len(pid) < 10:
+    if m and len(m.group(1)) < 4:
         return m.group(1).rjust(4, "0") + m.group(2) + m.group(3)
     return pid
 
@@ -406,7 +409,9 @@ def _simulate_codes(events, mode):
     return out
 
 
-AS4_FULL = re.compile(r"^(\d{4})[A-Za-z]\d{5}$")
+# a complete ArchSurv ID: 4-6 digits, 1 letter, 2-digit shape type,
+# 3- to 6-digit sequence number (0037A03005, 12345A71078453)
+AS4_FULL = re.compile(r"^(\d{4,6})[A-Za-z]\d{5,8}$")
 
 
 def detect_code_mode(lines, as4_pad=True):
@@ -414,7 +419,7 @@ def detect_code_mode(lines, as4_pad=True):
     Where do the codes sit? Returns (mode, explanation).
     Code lines (41) are tried as belonging to the next measurement (before),
     the previous one (after) or all following ones (sticky). The mode under
-    which each ArchSurv feature (first 4 digits) gets the fewest different
+    which each ArchSurv feature (the digits before the letter) gets the fewest different
     codes wins; ties go to 'before'.
     """
     events = []
@@ -1064,7 +1069,7 @@ def _finish(conv, as4_pad=True, stations=True, as4_only=False):
         elif is_station and not stations:
             pass
         elif as4_only and not is_station and not AS4_FULL.match(_clean(r.pid)):
-            why = "%s is not an ArchSurv point ID (0000A00000), left out" % r.pid
+            why = "%s is not an ArchSurv point ID (such as 0000A00000), left out" % r.pid
             filtered += 1
         else:
             keep.append(r)
@@ -1263,8 +1268,10 @@ def qgis_help():
          "<p><b>Survey data file</b>: the format is recognised by itself.<br>"
          "<b>Code lines (word 41)</b>: Leica only - auto finds out whether a code line belongs "
          "to the next or the previous measurement.<br>"
-         "<b>Restore ArchSurv IDs</b>: GSI drops leading zeros (37A03005 -> 0037A03005).<br>"
-         "<b>Only ArchSurv IDs</b>: keeps stations and IDs of the form 0000A00000.<br>"
+         "<b>Restore ArchSurv IDs</b>: GSI drops leading zeros (37A03005 -> 0037A03005). "
+         "Long IDs (feature 4-6, sequence number 3-6 digits) are kept as they are.<br>"
+         "<b>Only ArchSurv IDs</b>: keeps stations and ArchSurv IDs such as 0000A00000 "
+         "or 10462A02001.<br>"
          "<b>Coordinate reference system</b>: the system the instrument measured in "
          "(for example EPSG:31256).</p>"
          "<p>The tool remembers its last settings in the QGIS project.</p>",
