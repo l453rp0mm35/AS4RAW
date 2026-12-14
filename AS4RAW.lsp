@@ -1,5 +1,5 @@
 ;;; ============================================================================
-;;; AS4RAW.lsp 1.1.0 - survey data -> ArchSurv point list, for AS4CAD
+;;; AS4RAW.lsp 1.1.1 - survey data -> ArchSurv point list, for AS4CAD
 ;;; MIT licence - https://github.com/l453rp0mm35/AS4RAW
 ;;;
 ;;; What AS4RAW does in AS4CAD
@@ -29,6 +29,8 @@
 ;;;                 header row point_ID,x,y,z,code - the same file the
 ;;;                 AS4RAW desktop program writes; AS4QGIS reads it too)
 ;;;        Both   - save the CSV where you choose and import the points
+;;;        Reimport - only with AS4CAD's AS4REIMPORT: replaces every object
+;;;                 imported from this survey file before, then imports
 ;;;      Import and Both need AS4IMPORT (AS4CAD.lsp loaded); without it the
 ;;;      CSV is saved.
 ;;;   The report lists every line that was left out, with its line number.
@@ -38,7 +40,7 @@
 ;;; BricsCAD. Prompts contain no angle brackets except real defaults.
 ;;; ============================================================================
 
-(setq *AS4R:VERSION* "1.1.0")
+(setq *AS4R:VERSION* "1.1.1")
 (if (not *AS4R:CODEMODE*) (setq *AS4R:CODEMODE* "Detect"))
 (if (not *AS4R:ORDER*) (setq *AS4R:ORDER* "PENZD"))
 ;; *AS4R:NOPAD* T = keep IDs as in the file, *AS4R:NOSTATIONS* T = no station
@@ -1209,7 +1211,7 @@
       (foreach r (reverse *AS4R:RECS*)
         (write-line (strcat (AS4R:clean (nth 0 r)) ","
                             (AS4R:f3 (nth 1 r)) "," (AS4R:f3 (nth 2 r)) "," (AS4R:f3 (nth 3 r)) ","
-                            (if (= (nth 4 r) "") "-" (AS4R:clean (nth 4 r))))
+                            (AS4R:code-out (nth 4 r)))
                     f)
         (setq n (1+ n))
       )
@@ -1251,6 +1253,12 @@
   n
 )
 
+;; code column of the point list: "---" for no code (the empty code of
+;; AS4CAD and AS4QGIS)
+(defun AS4R:code-out (c)
+  (if (= (setq c (AS4R:clean c)) "") "---" c)
+)
+
 ;; -----------------------------------------------------------------------
 ;; command AS4RAW
 ;; -----------------------------------------------------------------------
@@ -1285,8 +1293,13 @@
           (setq out "Save")
           (if AS4:run-import
             (progn
-              (initget "Import Save Both")
-              (setq out (getkword "\nOutput [Import/Save/Both] <Import>: "))
+              (if AS4:reimport
+                (progn
+                  (initget "Import Reimport Save Both")
+                  (setq out (getkword "\nOutput [Import/Reimport/Save/Both] <Import>: ")))
+                (progn
+                  (initget "Import Save Both")
+                  (setq out (getkword "\nOutput [Import/Save/Both] <Import>: "))))
               (if (not out) (setq out "Import"))
             )
             (princ "\nAS4CAD.lsp is not loaded - the point list is saved as CSV.")
@@ -1300,6 +1313,11 @@
               )
             )
           )
+          (if (= out "Reimport")
+            (progn   ;; AS4CAD replaces every object of this survey file
+              (setq tmp (strcat (getvar "TEMPPREFIX") "AS4RAW_import.csv"))
+              (if (AS4R:write tmp nil) (AS4:reimport tmp src)))
+          )
           (if (member out (list "Import" "Both"))
             (progn   ;; import from a file without header row: no skipped line
               ;; originfile (and the place of a NAME_void.csv) is the survey
@@ -1308,7 +1326,7 @@
               (if (AS4R:write tmp nil)
                 (progn
                   (setq *AS4:ORIGINNAME* src)
-                  (AS4:run-import tmp)
+                  (if AS4:run-import-undoable (AS4:run-import-undoable tmp) (AS4:run-import tmp))
                   (setq *AS4:ORIGINNAME* nil)))
             )
           )

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AS4RAW 1.1.0 - survey data to ArchSurv point lists (MIT licence)
+AS4RAW 1.1.1 - survey data to ArchSurv point lists (MIT licence)
 https://github.com/l453rp0mm35/AS4RAW
 
 Reads the files total stations and GNSS receivers write (Leica GSI/IDX,
@@ -24,7 +24,7 @@ import math
 import os
 import re
 
-AS4RAW_VERSION = "1.1.0"
+AS4RAW_VERSION = "1.1.1"
 
 # GSI unit digit (position 6 of a word) -> divisor for lengths
 #   0 = m (last digit 1 mm), 1 = ft (1/1000 ft), 6 = m (1/10 mm),
@@ -178,9 +178,10 @@ class Conversion(object):
         self._warn(line_no, msg)
 
     def rows(self):
-        """point_ID, x, y, z, code as text: 3 decimals, '-' for no code."""
+        """point_ID, x, y, z, code as text: 3 decimals, '---' for no code
+        (the empty code of AS4CAD and AS4QGIS)."""
         for r in self.records:
-            yield [_clean(r.pid), _f3(r.x), _f3(r.y), _f3(r.z), _clean(r.code) or "-"]
+            yield [_clean(r.pid), _f3(r.x), _f3(r.y), _f3(r.z), _clean(r.code) or "---"]
 
 
 class GsiConverter(Conversion):

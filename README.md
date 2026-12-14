@@ -112,7 +112,7 @@ AS4RAW in CAD brings the raw file straight into the drawing through AS4IMPORT, w
 1. Pick the survey file.
 2. Leica GSI: where code lines belong (`Detect` finds out). Text without header: column order.
 3. Only ArchSurv IDs: `Yes` / `No`.
-4. Output: **Import** (straight into the drawing with AS4IMPORT), **Save** (CSV wherever you choose) or **Both**. With AS4CAD 1.3.8 or later, the imported objects name the raw file as their `originfile`, and a `<name>_void.csv` next to the raw file (lines to leave out) is applied.
+4. Output: **Import** (straight into the drawing with AS4IMPORT), **Save** (CSV wherever you choose) or **Both**. With AS4CAD 1.3.8 or later, the imported objects name the raw file as their `originfile`, and a `<name>_void.csv` next to the raw file (lines to leave out) is applied. With AS4CAD 1.3.9 or later there is a fourth output, **Reimport**: after correcting a raw file that was imported before, it replaces everything that file drew (AS4CAD's `AS4REIMPORT`); and one UNDO reverts an import.
 
 Without AS4CAD loaded, AS4RAW saves the CSV.
 
@@ -123,7 +123,7 @@ Without AS4CAD loaded, AS4RAW saves the CSV.
 ## Output
 
 - One file for both: QGIS reads the header row as field names, AS4IMPORT skips it.
-- 3 decimals, `-` for points without code.
+- 3 decimals, `---` for points without code (the empty code of AS4CAD and AS4QGIS).
 - Station rows (code `station`) can be switched off.
 
 Lines that cannot be used are listed with their line number and left out – the conversion never stops because of them:

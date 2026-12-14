@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.1 – 2026-12-12
+
+**All three tools (`AS4RAW.py`, `AS4RAW_QGIS.py`, `AS4RAW.lsp`)**
+- Points without code get `---` in the point list (was `-`) – the empty code of AS4CAD and AS4QGIS, so every program shows the same code and layer name.
+
+**`AS4RAW.lsp` with AS4CAD 1.3.9**
+- New output **Reimport**: correct a raw file that was imported before, run AS4RAW with it and choose *Reimport* – everything that file drew is replaced (AS4CAD's `AS4REIMPORT`). Offered only when AS4CAD 1.3.9 or later is loaded.
+- *Import* is one UNDO step: a single UNDO removes the imported objects and the layers the import created.
+
 ## 1.1.0 – 2026-12-05
 
 **Long ArchSurv IDs**
